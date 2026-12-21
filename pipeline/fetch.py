@@ -3,6 +3,8 @@ logged into the shared `errors` list so one bad source never blocks the page."""
 from __future__ import annotations
 
 import io
+import os
+import sys
 import time
 from typing import Dict, List
 
@@ -19,23 +21,46 @@ UA = {
 }
 SESSION = requests.Session()
 SESSION.headers.update(UA)
+T0 = time.time()
 
 
-def _get(url, errors, label, **kw):
-    for attempt in range(3):
+def log(msg):
+    print(f"[{time.time() - T0:6.1f}s] {msg}", flush=True)
+
+
+def _get(url, errors, label, tries=2, timeout=20, **kw):
+    for attempt in range(tries):
         try:
-            r = SESSION.get(url, timeout=30, **kw)
+            r = SESSION.get(url, timeout=timeout, **kw)
             r.raise_for_status()
             return r
         except Exception as e:  # noqa: BLE001
-            if attempt == 2:
+            if attempt == tries - 1:
                 errors.append(f"{label}: {type(e).__name__}: {str(e)[:120]}")
-            time.sleep(1.5 * (attempt + 1))
+            else:
+                time.sleep(1.5)
     return None
 
 
 # --------------------------------------------------------------------- FRED
+FRED_KEY = os.environ.get("FRED_API_KEY", "").strip()
+
+
+def fred_api_series(fred_id, errors, start=C.HISTORY_START):
+    url = "https://api.stlouisfed.org/fred/series/observations"
+    r = _get(url, errors, f"FRED API {fred_id}",
+             params={"series_id": fred_id, "api_key": FRED_KEY, "file_type": "json", "observation_start": start})
+    if r is None:
+        return None
+    obs = r.json().get("observations", [])
+    s = pd.Series({pd.to_datetime(o["date"]): pd.to_numeric(o["value"], errors="coerce") for o in obs}).dropna()
+    s.name = fred_id
+    return s if len(s) else None
+
+
 def fred_series(fred_id: str, errors: List[str], start=C.HISTORY_START) -> pd.Series | None:
+    if FRED_KEY:
+        return fred_api_series(fred_id, errors, start)
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={fred_id}&cosd={start}"
     r = _get(url, errors, f"FRED {fred_id}")
     if r is None:
@@ -53,13 +78,23 @@ def fred_series(fred_id: str, errors: List[str], start=C.HISTORY_START) -> pd.Se
         return None
 
 
-def fetch_fred(errors) -> Dict[str, pd.Series]:
-    out = {}
+def fetch_fred(errors, budget=300) -> Dict[str, pd.Series]:
+    out, fails, t = {}, 0, time.time()
+    log(f"FRED: {len(C.FRED_SERIES)} series via {'API key' if FRED_KEY else 'fredgraph.csv'}")
     for key, (fid, *_rest) in C.FRED_SERIES.items():
+        if fails >= 4 and not out:
+            errors.append("FRED unreachable from this runner — skipped remaining series (add a FRED_API_KEY secret)")
+            break
+        if time.time() - t > budget:
+            errors.append(f"FRED time budget hit after {len(out)} series")
+            break
         s = fred_series(fid, errors)
         if s is not None:
             out[key] = s
-        time.sleep(0.25)
+        else:
+            fails += 1
+        time.sleep(0.15)
+    log(f"FRED: got {len(out)}/{len(C.FRED_SERIES)}")
     return out
 
 
@@ -73,7 +108,7 @@ def _yf_closes(tickers: List[str], period: str, errors) -> pd.DataFrame:
         try:
             df = yf.download(
                 chunk, period=period, auto_adjust=True, progress=False,
-                threads=True, group_by="column",
+                threads=True, group_by="column", timeout=20,
             )
             if df is None or df.empty:
                 continue
@@ -92,7 +127,7 @@ def _stooq_close(ticker: str, errors) -> pd.Series | None:
     sym = ticker.lower().replace("^", "")
     if not ticker.startswith("^") and "." not in ticker and "=" not in ticker:
         sym = f"{sym}.us"
-    r = _get(f"https://stooq.com/q/d/l/?s={sym}&i=d", errors, f"Stooq {ticker}")
+    r = _get(f"https://stooq.com/q/d/l/?s={sym}&i=d", errors, f"Stooq {ticker}", tries=1, timeout=10)
     if r is None or "Date" not in r.text[:20]:
         return None
     df = pd.read_csv(io.StringIO(r.text), parse_dates=["Date"]).set_index("Date")
@@ -104,9 +139,15 @@ def fetch_prices(errors) -> pd.DataFrame:
         list(C.INDICES) + list(C.MACRO_TICKERS) + list(C.SECTORS) + list(C.FACTORS)
         + list(C.HALAL_ETFS) + C.BENCHMARKS
     ))
+    log(f"Prices: {len(tickers)} tickers from Yahoo")
     px = _yf_closes(tickers, "3y", errors)
     missing = [t for t in tickers if t not in px.columns or px[t].dropna().empty]
-    for t in missing:  # fallback for anything Yahoo dropped
+    log(f"Prices: Yahoo returned {len(tickers) - len(missing)}, missing {len(missing)}")
+    t0 = time.time()
+    for t in missing:  # fallback for anything Yahoo dropped (time-boxed)
+        if time.time() - t0 > 90:
+            errors.append(f"price unavailable: {t} (fallback time budget)")
+            continue
         s = _stooq_close(t, [])
         if s is not None and len(s):
             px[t] = s[s.index >= px.index.min()] if len(px) else s
@@ -122,7 +163,9 @@ def fetch_breadth_universe(errors):
     cons = pd.read_csv(io.StringIO(r.text))
     cons["yf"] = cons["Symbol"].str.replace(".", "-", regex=False)
     sector_map = dict(zip(cons["yf"], cons["GICS Sector"]))
+    log(f"Breadth: downloading {len(cons)} S&P 500 members")
     closes = _yf_closes(list(cons["yf"]), "15mo", errors)
+    log(f"Breadth: got {closes.shape[1] if len(closes) else 0} members")
     return closes, sector_map
 
 
