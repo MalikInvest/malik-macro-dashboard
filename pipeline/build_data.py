@@ -156,14 +156,25 @@ def main():
         fred, px, bclose, smap, cot, fng, boc, statcan, val = demo_inputs()
     else:
         import fetch as F
-        fred = F.fetch_fred(errors)
-        px = F.fetch_prices(errors)
-        bclose, smap = (None, {}) if args.skip_breadth else F.fetch_breadth_universe(errors)
-        cot = F.fetch_cot(errors)
-        fng = F.fetch_fear_greed(errors)
-        boc = F.fetch_boc(errors)
-        statcan = F.fetch_statcan(errors)
-        val = F.fetch_valuation(errors)
+
+        def safe(label, fn, default):
+            F.log(f"{label} …")
+            try:
+                out = fn()
+            except Exception as e:  # noqa: BLE001 — one bad source never blocks the page
+                errors.append(f"{label}: {type(e).__name__}: {str(e)[:150]}")
+                out = default
+            F.log(f"{label} done")
+            return out
+
+        fred = safe("FRED", lambda: F.fetch_fred(errors), {})
+        px = safe("Prices", lambda: F.fetch_prices(errors), pd.DataFrame())
+        bclose, smap = (None, {}) if args.skip_breadth else safe("Breadth", lambda: F.fetch_breadth_universe(errors), (None, {}))
+        cot = safe("CFTC", lambda: F.fetch_cot(errors), {})
+        fng = safe("Fear & Greed", lambda: F.fetch_fear_greed(errors), None)
+        boc = safe("Bank of Canada", lambda: F.fetch_boc(errors), {})
+        statcan = safe("StatCan", lambda: F.fetch_statcan(errors), {})
+        val = safe("Valuation", lambda: F.fetch_valuation(errors), {})
 
     blocks, D = build_macro(fred, boc, statcan)
     markets = build_markets(px)
