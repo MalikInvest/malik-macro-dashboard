@@ -9,7 +9,8 @@ Sources (all public RSS):
 
 Scoring is keyword-based, not a human judgment: each speech's text is scanned for hawkish and
 dovish phrases (with a simple negation check), net tone = (hawk − dove) / (hawk + dove + 2),
-range about −1 (very dovish) … +1 (very hawkish).
+range about −1 (very dovish) … +1 (very hawkish). Generic phrases that are not about policy
+("strong economy", "slowdown", "vigilant") are deliberately left out of the lexicon.
 """
 from __future__ import annotations
 
