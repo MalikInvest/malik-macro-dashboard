@@ -363,13 +363,19 @@
       var chair = (F.speeches || []).filter(function (x) { return x.role === "Chair" && x.score != null && x.tone !== "No policy signal"; })[0];
       var toneCls = function (v) { return v == null ? "fl" : v > 0.12 ? "dn" : v < -0.12 ? "up" : "fl"; };
       var phr = function (arr) { return (arr || []).map(function (p) { return esc(p[0]) + (p[1] > 1 ? " ×" + p[1] : ""); }).join(", "); };
-      var rows = (F.speeches || []).map(function (x) {
+      var rowOf = function (x) {
         var who = x.bank === "Board" ? x.role : x.bank + " Fed";
         return '<tr><td>' + esc(x.date.slice(5)) + '</td><td class="l"><span class="nm">' + esc(x.speaker) + '</span><br><span class="tk">' + esc(who) + (x.voter ? " · voter" : "") + "</span></td>" +
           '<td class="l" style="min-width:220px"><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + "</a></td><td>" + tonePill(x.tone) + "</td><td>" + (x.score == null ? "—" : sgn(x.score, 2)) +
           '</td><td class="l" style="font-size:11.5px;color:#5b6788;min-width:220px">' + (x.hawk_top && x.hawk_top.length ? "<b style=\"color:#b5180e\">H:</b> " + phr(x.hawk_top) : "") +
           (x.dove_top && x.dove_top.length ? (x.hawk_top && x.hawk_top.length ? "<br>" : "") + "<b style=\"color:#0e7a46\">D:</b> " + phr(x.dove_top) : "") + "</td></tr>";
-      }).join("");
+      };
+      var isPol = function (x) { return x.tone !== "No policy signal" && x.tone !== "Not scored"; };
+      var thead = '<thead><tr><th>Date</th><th style="text-align:left">Speaker</th><th style="text-align:left">Speech</th><th>Tone</th><th>Score</th><th style="text-align:left">Key phrases</th></tr></thead>';
+      var pol = (F.speeches || []).filter(isPol), other = (F.speeches || []).filter(function (x) { return !isPol(x); });
+      var rows = pol.length ? '<div class="mb-d-tw"><table class="mb-d-tbl">' + thead + "<tbody>" + pol.map(rowOf).join("") + "</tbody></table></div>" : '<p class="mb-d-cap">No policy-focused Fed speeches in the window.</p>';
+      if (other.length) rows += '<details class="mb-d-dt"><summary>Show ' + other.length + " other appearances (welcome remarks, supervision, payments — no policy signal)</summary>" +
+        '<div class="mb-d-tw" style="margin-top:8px"><table class="mb-d-tbl">' + thead + "<tbody>" + other.map(rowOf).join("") + "</tbody></table></div></details>";
       h += sec("fed", "Fed watch — speeches & tone", "Every recent speech by the Chair, Governors and Reserve Bank presidents, scored hawkish or dovish from its text. Upcoming Fed speakers appear in the live calendar above.",
         '<div class="mb-d-tiles">' + ft("Fed tone index (30d)", sgn(F.index, 2), esc(F.label) + " · −1 dovish … +1 hawkish", toneCls(F.index)) +
         ft("Change vs 2 weeks ago", sgn(F.change_2w, 2), F.change_2w == null ? "—" : F.change_2w > 0 ? "more hawkish" : F.change_2w < 0 ? "more dovish" : "unchanged", toneCls(F.change_2w)) +
@@ -378,7 +384,7 @@
         (F.fomc ? ft("Latest FOMC statement", esc(F.fomc.tone), esc(F.fomc.date), toneCls(F.fomc.score)) : "") +
         ft("FOMC voting presidents (this year)", (F.voters || []).length, esc((F.voters || []).join(", ")), "fl") + "</div>" +
         read("Strategist read — Fed communication", A.sections.fed) +
-        (rows ? '<div class="mb-d-tw"><table class="mb-d-tbl"><thead><tr><th>Date</th><th style="text-align:left">Speaker</th><th style="text-align:left">Speech</th><th>Tone</th><th>Score</th><th style="text-align:left">Key phrases</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : "") +
+        rows +
         '<p class="mb-d-cap" style="margin-top:8px">Tone is scored automatically from hawkish and dovish phrases in each speech (e.g. “inflation remains elevated” vs “downside risks to employment”), with negations ignored. Chair and Vice Chair speeches carry more weight, recent speeches more than older ones. It is a guide, not a reading of intent — follow the links for the full text.</p>');
     }
 
