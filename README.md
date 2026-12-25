@@ -28,7 +28,9 @@ without reloading.
 | Labour | Payrolls, unemployment (U-3/U-6), claims, JOLTS, quits, wages vs inflation, Sahm rule, prime-age employment |
 | Growth | GDP, GDPNow, real retail sales, industrial production, CFNAI, sentiment, housing, core capex orders |
 | Fed & rates | Policy rate, 2y/10y/30y, 2s10s and 3m10y curves, real yields, term premium, real fed funds, mortgages |
+| Fed watch | Recent speeches by the Chair, Governors and Reserve Bank presidents (Board, BIS and regional feeds), each scored hawkish/dovish from its text with the key phrases shown; 30-day voter-weighted Fed tone index; latest FOMC statement tone and decision |
 | Liquidity | Net liquidity (Fed balance sheet − TGA − RRP) vs S&P 500, reserves, RRP, TGA, M2, NFCI, dollar, SOFR−IORB |
+| Fiscal & trade | Federal budget balance (monthly vs a year ago, rolling 12m, % of GDP, fiscal year-to-date vs last year), interest outlays and debt as % of GDP, trade balance (monthly, 12m, % of GDP), exports and imports y/y |
 | Credit | HY and IG spreads, St. Louis Fed stress index, bank lending standards |
 | Equities | Indices, 11 sectors, factor ETFs (1D → 12M heatmap, RS vs S&P, trend, sortable); S&P 500 vs 200-day; leadership ratios; live S&P 500 heatmap |
 | Breadth / market depth | % of S&P 500 members above 50/200-day, A/D line, McClellan oscillator, new highs/lows, breadth by sector |
@@ -86,6 +88,7 @@ Open `preview/index.html` to see the layout with demo data.
 - Series: `pipeline/config.py` (FRED ids, tickers, halal ETF list with benchmarks/fees/certifiers).
 - Scoring thresholds, pillar weights, regime → sector mapping and all commentary rules:
   `pipeline/analysis.py`. Each threshold table reads as (value, score) pairs.
+- Fed tone lexicon, speaker weights and feed list: `pipeline/fedwatch.py`.
 - Look and layout: `src/dashboard.css`, `src/dashboard.js` (all classes prefixed `mb-d-`, scoped under `.mb-dash`).
 
 ## Data sources
