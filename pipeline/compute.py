@@ -408,14 +408,20 @@ def build_releases(blocks, release_log, now_iso, first_run):
         if not b:
             continue
         log = release_log.get(key)
-        if not log or log.get("last_date") != b["last_date"]:
-            release_log[key] = {"last_date": b["last_date"], "seen_at": now_iso, "first_run": first_run}
-        seen = datetime.fromisoformat(release_log[key]["seen_at"])
-        is_new = (not release_log[key].get("first_run")) and (now - seen).total_seconds() < 72 * 3600
+        if not log:
+            # first time this indicator is seen: record it, but don't call it a new release
+            release_log[key] = {"last_date": b["last_date"], "seen_at": now_iso}
+        elif log.get("last_date") != b["last_date"]:
+            release_log[key] = {"last_date": b["last_date"], "seen_at": now_iso, "prev_date": log.get("last_date")}
+        ent = release_log[key]
+        seen = datetime.fromisoformat(ent["seen_at"])
+        is_new = bool(ent.get("prev_date")) and (now - seen).total_seconds() < 72 * 3600
         sc = SCALE.get(key, 1)
         chg = b["chg"] * sc if b["chg"] is not None else None
         signal = "—"
-        if chg is not None and lower_better is not None and abs(chg) > 1e-9:
+        if chg is not None and abs(chg) < 0.5 * 10 ** -(nd + 1):
+            chg = 0.0
+        if chg is not None and lower_better is not None and abs(chg) >= 0.5 * 10 ** -nd:
             better = (chg < 0) if lower_better else (chg > 0)
             if cat == "Inflation" or key == "ca_cpi_yoy":
                 signal = "Cooler" if chg < 0 else "Hotter"
