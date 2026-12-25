@@ -37,6 +37,8 @@ jobs:
         run: pip install -r pipeline/requirements.txt
       - name: Build dashboard.json
         run: python pipeline/build_data.py
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       - name: Commit updated data
         run: |
           git config user.name "malik-invest-bot"
