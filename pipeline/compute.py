@@ -407,15 +407,17 @@ def build_releases(blocks, release_log, now_iso, first_run):
         b = blocks.get(key)
         if not b:
             continue
+        # A release counts as new when its reference period changes (monthly/weekly/quarterly data)
+        # or, for daily series such as the BoC rate or GDPNow, when the value itself changes.
+        mark = f"{b['last']}" if b["freq"] == "daily" else b["last_date"]
         log = release_log.get(key)
-        if not log:
-            # first time this indicator is seen: record it, but don't call it a new release
-            release_log[key] = {"last_date": b["last_date"], "seen_at": now_iso}
-        elif log.get("last_date") != b["last_date"]:
-            release_log[key] = {"last_date": b["last_date"], "seen_at": now_iso, "prev_date": log.get("last_date")}
+        if not log or "mark" not in log:
+            release_log[key] = {"mark": mark, "last_date": b["last_date"], "seen_at": now_iso}  # first sighting: not "new"
+        elif log["mark"] != mark:
+            release_log[key] = {"mark": mark, "last_date": b["last_date"], "seen_at": now_iso, "prev_mark": log["mark"]}
         ent = release_log[key]
         seen = datetime.fromisoformat(ent["seen_at"])
-        is_new = bool(ent.get("prev_date")) and (now - seen).total_seconds() < 72 * 3600
+        is_new = bool(ent.get("prev_mark")) and (now - seen).total_seconds() < 72 * 3600
         sc = SCALE.get(key, 1)
         chg = b["chg"] * sc if b["chg"] is not None else None
         signal = "—"
