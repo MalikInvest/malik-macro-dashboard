@@ -239,7 +239,7 @@
         p.inputs.map(function (i) { return '<tr><td class="l">' + esc(i.name) + "</td><td>" + esc(i.value) + '</td><td class="' + cls(k === "inflation" ? -i.score : i.score, true) + '">' + sgn(i.score, 1) + "</td></tr>"; }).join("") + "</tbody></table>";
       return '<div class="mb-d-prow"><div><b>' + esc(p.name) + '</b><br><span style="font-size:11px;color:' + col + ';font-weight:600">' + lab + "</span></div>" +
         '<div class="mb-d-pbar" title="' + esc(p.name) + '"><i style="left:' + left + "%;width:" + Math.max(w, 1) + "%;background:" + col + '"></i></div>' +
-        '<div class="mb-d-pv ' + cls(impact, true) + '">' + sgn(impact, 1) + "</div></div>" +
+        '<div class="mb-d-pv ' + (impact > 0.25 ? "mb-up" : impact < -0.25 ? "mb-dn" : "mb-fl") + '">' + sgn(impact, 1) + "</div></div>" +
         '<details class="mb-d-dt" style="margin:-2px 0 6px"><summary>' + p.n + " inputs · weight " + Math.round(p.weight * 100) + "%" + (k === "inflation" ? " · hotter = headwind" : "") + "</summary>" + tbl + "</details>";
     }).join("");
   }
