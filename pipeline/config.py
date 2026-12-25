@@ -77,6 +77,14 @@ FRED_SERIES = {
     "ig_oas":         ("BAMLC0A0CM", "Investment-grade OAS", "%", "level", "credit"),
     "stlfsi":         ("STLFSI4", "St. Louis Fed Financial Stress", "index", "level", "credit"),
     "sloos":          ("DRTSCILM", "Banks tightening C&I standards", "% net", "level", "credit"),
+    # ---------------- Fiscal & trade ----------------
+    "trade_bal":      ("BOPGSTB", "Trade balance (goods & services)", "$m", "level", "fiscal"),
+    "exports":        ("BOPTEXP", "Exports of goods & services", "$m", "level", "fiscal"),
+    "imports":        ("BOPTIMP", "Imports of goods & services", "$m", "level", "fiscal"),
+    "budget":         ("MTSDS133FMS", "Federal budget surplus/deficit (month)", "$m", "level", "fiscal"),
+    "gdp_nom":        ("GDP", "Nominal GDP (SAAR)", "$bn", "level", "fiscal"),
+    "interest_out":   ("A091RC1Q027SBEA", "Federal interest payments (SAAR)", "$bn", "level", "fiscal"),
+    "debt_gdp":       ("GFDEGDQ188S", "Federal debt (total public), % of GDP", "%", "level", "fiscal"),
     # ---------------- Markets (FRED copies) ----------------
     "sp500_fred":     ("SP500", "S&P 500", "index", "level", "markets"),
     "vix_fred":       ("VIXCLS", "VIX", "index", "level", "markets"),
