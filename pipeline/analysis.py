@@ -325,8 +325,15 @@ def credit_read(c):
     if hy is not None:
         h3 = c.days_chg("hy_oas", 91)
         b.append(f"High-yield spreads {fmt(hy * 100, 0, 'bp')} ({fmt(h3 * 100 if h3 is not None else None, 0, 'bp', True)} 3m); investment grade {fmt(ig * 100 if ig is not None else None, 0, 'bp')}.")
-        b.append("Equity read: " + ("credit is calm — no confirmation of equity stress." if hy < 4 else
-                                    "credit spreads are signalling stress; equity drawdowns tend to deepen when HY widens."))
+        widening = h3 is not None and h3 > 0.5
+        if hy < 4 and not widening:
+            read = "credit is calm — no confirmation of equity stress."
+        elif hy < 4:
+            read = (f"spreads are still low in absolute terms but have widened {fmt(h3 * 100, 0, 'bp')} in 3 months — "
+                    "an early warning that credit is starting to price more risk; watch for confirmation in IG and equities.")
+        else:
+            read = "credit spreads are signalling stress; equity drawdowns tend to deepen when HY widens."
+        b.append("Equity read: " + read)
     return b
 
 
