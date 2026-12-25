@@ -360,7 +360,7 @@
         return '<span class="mb-pill ' + c + '">' + esc(t) + "</span>";
       };
       var ft = function (lab, v, sub, tone) { return '<div class="mb-d-tile ' + tone + '"><div class="mb-d-tl">' + lab + '</div><div class="mb-d-tv">' + v + '</div><div class="mb-d-tp">' + sub + "</div></div>"; };
-      var chair = (F.speeches || []).filter(function (x) { return x.role === "Chair" && x.score != null; })[0];
+      var chair = (F.speeches || []).filter(function (x) { return x.role === "Chair" && x.score != null && x.tone !== "No policy signal"; })[0];
       var toneCls = function (v) { return v == null ? "fl" : v > 0.12 ? "dn" : v < -0.12 ? "up" : "fl"; };
       var phr = function (arr) { return (arr || []).map(function (p) { return esc(p[0]) + (p[1] > 1 ? " ×" + p[1] : ""); }).join(", "); };
       var rows = (F.speeches || []).map(function (x) {
