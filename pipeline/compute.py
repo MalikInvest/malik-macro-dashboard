@@ -11,7 +11,7 @@ import config as C
 
 # Index-type series whose meaningful reading is the y/y % change.
 YOY_KEYS = ["cpi", "core_cpi", "pce", "core_pce", "services_cpi", "ppi", "ahe", "retail",
-            "real_retail", "indpro", "m2", "core_capex", "payrolls"]
+            "real_retail", "indpro", "m2", "core_capex", "payrolls", "exports", "imports"]
 ANN3_KEYS = ["cpi", "core_cpi", "pce", "core_pce", "services_cpi"]
 
 
@@ -153,6 +153,47 @@ def build_macro(fred: dict, boc: dict, statcan: dict):
         sp = ((fred["sofr"] - fred["iorb"].reindex(fred["sofr"].index).ffill()) * 100).dropna()
         blocks["sofr_iorb"] = series_block("sofr_iorb", sp, "SOFR − IORB", "bp", "liquidity", "FRED:SOFR,IORB (calc)", "daily", 3)
         D["sofr_iorb"] = sp
+
+    # ---- Fiscal & trade (FRED values in $m unless noted; derived blocks in $bn / % of GDP)
+    gdp = fred.get("gdp_nom")
+    def pct_gdp(x):  # x in $bn, aligned to the latest known quarterly nominal GDP
+        g = gdp.reindex(x.index.union(gdp.index)).sort_index().ffill().reindex(x.index)
+        return (x / g * 100).dropna()
+    if "budget" in fred:
+        bud = fred["budget"] / 1000
+        b12 = bud.rolling(12).sum().dropna()
+        blocks["budget_12m"] = series_block("budget_12m", b12, "Federal budget balance, rolling 12m", "$bn", "fiscal",
+                                            "FRED:MTSDS133FMS (calc)", "monthly")
+        D["budget_12m"] = b12
+        fy = bud.index.year + (bud.index.month >= 10)
+        fytd = bud.groupby(fy).cumsum()
+        blocks["budget_fytd"] = series_block("budget_fytd", fytd, "Fiscal year-to-date balance", "$bn", "fiscal",
+                                             "FRED:MTSDS133FMS (calc)", "monthly")
+        blocks["budget_fytd"]["yr_ago"] = r(fytd.iloc[-13], 1) if len(fytd) > 13 else None
+        blocks["budget_fytd"]["fy"] = int(fy[-1])
+        blocks["budget_fytd"]["months"] = int(((bud.index[-1].month - 10) % 12) + 1)
+        D["budget_fytd"] = fytd
+        blocks["budget"]["yr_ago"] = r(bud.iloc[-13] * 1000, 0) if len(bud) > 13 else None
+        if gdp is not None:
+            bg = pct_gdp(b12)
+            blocks["budget_gdp"] = series_block("budget_gdp", bg, "Budget balance, % of GDP (12m)", "%", "fiscal",
+                                                "FRED:MTSDS133FMS,GDP (calc)", "monthly")
+            D["budget_gdp"] = bg
+    if "trade_bal" in fred:
+        tb12 = (fred["trade_bal"] / 1000).rolling(12).sum().dropna()
+        blocks["trade_12m"] = series_block("trade_12m", tb12, "Trade balance, rolling 12m", "$bn", "fiscal",
+                                           "FRED:BOPGSTB (calc)", "monthly")
+        D["trade_12m"] = tb12
+        if gdp is not None:
+            tg = pct_gdp(tb12)
+            blocks["trade_gdp"] = series_block("trade_gdp", tg, "Trade balance, % of GDP (12m)", "%", "fiscal",
+                                               "FRED:BOPGSTB,GDP (calc)", "monthly")
+            D["trade_gdp"] = tg
+    if "interest_out" in fred and gdp is not None:
+        ig = (fred["interest_out"] / gdp.reindex(fred["interest_out"].index) * 100).dropna()
+        blocks["interest_gdp"] = series_block("interest_gdp", ig, "Federal interest outlays, % of GDP", "%", "fiscal",
+                                              "FRED:A091RC1Q027SBEA,GDP (calc)", "quarterly")
+        D["interest_gdp"] = ig
 
     # ---- Canada
     for key, s in boc.items():
@@ -391,13 +432,16 @@ RELEASES = [
     ("umcsent", "UMich consumer sentiment", 1, "", False, "Growth"),
     ("houst", "Housing starts", 0, "k", False, "Growth"),
     ("core_capex_mom", "Core capex orders m/m", 1, "%", False, "Growth"),
+    ("trade_bal", "Trade balance (goods & services)", 1, "$bn", None, "Fiscal & trade"),
+    ("budget", "Federal budget balance (month, vs yr ago)", 0, "$bn", None, "Fiscal & trade"),
     ("ca_cpi_yoy", "Canada CPI y/y", 1, "%", True, "Canada"),
     ("ca_unrate", "Canada unemployment rate", 1, "%", True, "Canada"),
     ("boc_rate", "Bank of Canada policy rate", 2, "%", None, "Canada"),
 ]
 
 
-SCALE = {"claims": 0.001, "jolts": 0.001}
+SCALE = {"claims": 0.001, "jolts": 0.001, "trade_bal": 0.001, "budget": 0.001}
+YR_AGO = {"budget"}  # monthly budget is not seasonally adjusted: compare with the same month last year
 
 
 def build_releases(blocks, release_log, now_iso, first_run):
@@ -419,11 +463,18 @@ def build_releases(blocks, release_log, now_iso, first_run):
         seen = datetime.fromisoformat(ent["seen_at"])
         is_new = bool(ent.get("prev_mark")) and (now - seen).total_seconds() < 72 * 3600
         sc = SCALE.get(key, 1)
-        chg = b["chg"] * sc if b["chg"] is not None else None
+        prev_raw = b["prev"]
+        if key in YR_AGO and len(b["hist"]) > 12:
+            prev_raw = b["hist"][-13][1]
+        chg = (b["last"] - prev_raw) * sc if prev_raw is not None and b["last"] is not None else None
         signal = "—"
         if chg is not None and abs(chg) < 0.5 * 10 ** -(nd + 1):
             chg = 0.0
-        if chg is not None and lower_better is not None and abs(chg) >= 0.5 * 10 ** -nd:
+        if chg is not None and cat == "Fiscal & trade" and abs(chg) >= 0.5 * 10 ** -nd:
+            # descriptive only: wider deficits support near-term demand but add Treasury supply
+            signal = ("Narrower deficit" if chg > 0 else "Wider deficit") if b["last"] < 0 else ("Larger surplus" if chg > 0 else "Smaller surplus")
+            tone = "flat"
+        elif chg is not None and lower_better is not None and abs(chg) >= 0.5 * 10 ** -nd:
             better = (chg < 0) if lower_better else (chg > 0)
             if cat == "Inflation" or key == "ca_cpi_yoy":
                 signal = "Cooler" if chg < 0 else "Hotter"
@@ -436,7 +487,7 @@ def build_releases(blocks, release_log, now_iso, first_run):
             tone = "flat"
         rows.append({
             "key": key, "name": name, "cat": cat, "period": b["period"], "last": r(b["last"] * sc, nd),
-            "prev": r(b["prev"] * sc, nd) if b["prev"] is not None else None, "chg": r(chg, nd + 1), "unit": unit, "nd": nd, "signal": signal, "tone": tone,
+            "prev": r(prev_raw * sc, nd) if prev_raw is not None else None, "prev_label": "yr ago" if key in YR_AGO else "prior", "chg": r(chg, nd + 1), "unit": unit, "nd": nd, "signal": signal, "tone": tone,
             "is_new": is_new, "seen_at": release_log[key]["seen_at"], "src": b["src"],
             "spark": [p[1] for p in b["hist"][-104:]] if b["freq"] == "weekly" else [p[1] for p in b["hist"][-24:]],
         })
