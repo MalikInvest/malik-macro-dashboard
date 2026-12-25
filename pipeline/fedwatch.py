@@ -109,6 +109,14 @@ def voters(year):
     return out
 
 
+def _text(r):
+    """Decode a feed from raw bytes: the Board's feeds send text/xml without a charset, so
+    requests' default (ISO-8859-1) would turn a UTF-8 byte-order mark into junk at column 1."""
+    raw = r.content if hasattr(r, "content") and isinstance(getattr(r, "content"), (bytes, bytearray)) else r.text.encode("utf-8")
+    t = raw.decode("utf-8-sig", errors="replace")
+    return t[t.find("<"):] if "<" in t else t
+
+
 def _parse_rss(xml_text):
     xml_text = re.sub(r"<\\channel>", "<channel>", xml_text)
     # HTML named entities (e.g. &nbsp;) are not valid XML: turn them into characters first
@@ -160,7 +168,7 @@ def collect(get, errors, now=None, days=45, max_fetch=35):
 
     def safe_items(r, label):
         try:
-            return _parse_rss(r.text)
+            return _parse_rss(_text(r))
         except Exception as e:  # noqa: BLE001
             errors.append(f"{label} parse: {type(e).__name__}: {str(e)[:100]}")
             return []
@@ -176,34 +184,51 @@ def collect(get, errors, now=None, days=45, max_fetch=35):
                              "title": topic.strip() or it["title"], "url": it["link"], "dt": it["dt"],
                              "kind": "Testimony" if "testimony" in it["desc"] else "Speech", "venue": it["desc"][:160]})
 
+    have_board = any(sp["bank"] == "Board" for sp in speeches)
     r = get(BIS_SPEECHES, errors, "BIS central bankers' speeches")
     if r is not None:
         for it in safe_items(r, "BIS speeches feed"):
-            blob = it["title"] + " " + it["desc"]
-            if it["dt"] < cutoff or "federal reserve" not in blob.lower():
+            blob = it["title"] + " " + it["desc_raw"]
+            low = blob.lower()
+            if it["dt"] < cutoff or "federal reserve" not in low:
                 continue
-            bank = next((b for b in BANKS if f"federal reserve bank of {b.lower()}" in blob.lower()), None)
-            if bank is None:
-                continue  # Board speeches already come from the Board feed
-            speaker = it["title"].split(":")[0].strip()
-            speeches.append({"speaker": speaker, "role": "President", "bank": bank, "voter": bank in vote_banks,
-                             "title": it["title"].split(":", 1)[-1].strip(), "url": it["link"], "dt": it["dt"],
-                             "kind": "Speech", "venue": it["desc"][:160]})
+            bank = next((b for b in BANKS if f"federal reserve bank of {b.lower()}" in low), None)
+            if bank is None and ("board of governors of the federal reserve" not in low or have_board):
+                continue  # Board speeches come from the Board feed when it works
+            speaker, title = None, it["title"]
+            head, sep, rest = it["title"].partition(":")
+            if sep and re.fullmatch(r"[A-Z][A-Za-z.'\-]*(?: [A-Z][A-Za-z.'\-]*){1,3}", head.strip()):
+                speaker, title = head.strip(), rest.strip()
+            if not speaker:
+                m = re.search(r"\b(?:Mr|Ms|Mrs|Dr|Prof)\.? ([A-Z][A-Za-z.'\-]*(?: [A-Z][A-Za-z.'\-]*){1,3}),", it["desc_raw"])
+                speaker = m.group(1) if m else (f"{bank} Fed President" if bank else "Fed Board member")
+            if bank:
+                role, voter = "President", bank in vote_banks
+            else:
+                role = ("Vice Chair for Supervision" if "vice chair for supervision" in low else "Vice Chair" if "vice chair" in low
+                        else "Chair" if re.search(r"\bchair(man|woman)? of the board", low) else "Governor")
+                voter = True
+            speeches.append({"speaker": speaker, "role": role, "bank": bank or "Board", "voter": voter,
+                             "title": title, "url": it["link"], "dt": it["dt"], "kind": "Speech", "venue": it["desc"][:160]})
 
     for bank, url in REGIONAL_FEEDS.items():
         r = get(url, errors, f"{bank} Fed speeches feed")
         if r is None:
             continue
         try:
-            items = _parse_rss(r.text)
+            items = _parse_rss(_text(r))
         except Exception as e:  # noqa: BLE001
             errors.append(f"{bank} Fed feed parse: {e}")
             continue
         for it in items:
             if it["dt"] < cutoff:
                 continue
-            m = re.search(r"([A-Z][a-z]+(?: [A-Z]\.?)? [A-Z][a-zA-Z'\-]+),? (?:the )?[Pp]resident", it["title"] + " " + it["desc_raw"])
-            speaker = m.group(1) if m else f"{bank} Fed President"
+            blob = it["title"] + " " + it["desc_raw"]
+            name_pat = r"[A-Z][a-z]+(?: [A-Z]\.?)? [A-Z][a-zA-Z'\-]+"
+            cands = re.findall(rf"[Pp]resident(?: and (?:CEO|Chief Executive Officer))? ({name_pat})", blob) + \
+                re.findall(rf"({name_pat}),? (?:the )?[Pp]resident", blob)
+            cands = [c for c in cands if not re.search(r"\b(Fed|Bank|Reserve|Federal|Dallas|Boston|Minneapolis)\b", c)]
+            speaker = cands[0] if cands else f"{bank} Fed President"
             if any(s["bank"] == bank and abs((s["dt"] - it["dt"]).days) <= 1 for s in speeches):
                 continue  # already have it from BIS
             speeches.append({"speaker": speaker, "role": "President", "bank": bank, "voter": bank in vote_banks,
