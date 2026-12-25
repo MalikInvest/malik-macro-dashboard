@@ -40,8 +40,8 @@ HAWKISH = [
     "holding the policy rate", "keep policy restrictive", "remain restrictive", "restrictive for longer",
     "higher for longer", "premature to cut", "no rush", "not in a hurry", "in no hurry", "more work to do",
     "cautious about cutting", "fewer cuts", "wage pressures", "tight labor market", "overheating",
-    "inflation expectations could become unanchored", "unanchored", "vigilant", "price stability first",
-    "not yet confident", "strong economy", "resilient economy",
+    "inflation expectations could become unanchored", "unanchored", "price stability first",
+    "not yet confident",
 ]
 DOVISH = [
     "rate cut", "cut rates", "cutting rates", "lower the policy rate", "lowering the policy rate",
@@ -52,7 +52,7 @@ DOVISH = [
     "labor market is cooling", "rising unemployment", "unemployment has risen", "disinflation",
     "inflation has come down", "inflation has eased", "inflation continues to ease", "progress on inflation",
     "inflation is moving toward", "transitory", "one-time increase", "one-time effect", "slack",
-    "support the labor market", "support employment", "recession", "slowdown", "weaker growth",
+    "support the labor market", "support employment", "recession risk", "weaker growth",
 ]
 NEG = re.compile(r"\b(not|no|nor|never|n't|without|unlikely)\b[^.]{0,25}$")
 
@@ -242,7 +242,7 @@ def collect(get, errors, now=None, days=45, max_fetch=35):
         if i < max_fetch and s["url"] and not s["url"].lower().endswith(".pdf") and time.time() - t0 < 150:
             pr = get(s["url"], [], f"speech {s['url']}", tries=1, timeout=15)
             if pr is not None and len(pr.text) > 2000:
-                txt = pr.text
+                txt = _text(pr)
         sc = score_text(txt) if txt else None
         if sc and sc["hawk"] + sc["dove"] == 0:
             sc["score"] = 0.0
@@ -259,8 +259,9 @@ def collect(get, errors, now=None, days=45, max_fetch=35):
         for it in safe_items(r, "Fed monetary policy feed"):
             if "fomc statement" in it["title"].lower() or "issues fomc" in it["title"].lower():
                 pr = get(it["link"], errors, "FOMC statement page", tries=1, timeout=15)
-                sc = score_text(pr.text) if pr is not None else None
-                body = _clean(pr.text) if pr is not None else ""
+                page = _text(pr) if pr is not None else ""
+                sc = score_text(page) if page else None
+                body = re.sub(r"[\u00a0\u202f\u2009]", " ", _clean(page))
                 decision = None
                 mm = re.search(r"(decided to (?:maintain|lower|raise|reduce|increase)[^.]{0,140}percent)", body)
                 if mm:
