@@ -14,6 +14,11 @@
   function num(v, nd) { if (v == null || isNaN(v)) return "—"; return Number(v).toLocaleString("en-US", { minimumFractionDigits: nd, maximumFractionDigits: nd }); }
   function sgn(v, nd) { if (v == null || isNaN(v)) return "—"; if (Math.abs(v) < 0.5 * Math.pow(10, -(nd || 0))) v = 0; return (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), nd); }
   function S(k) { return D.series[k]; }
+  function withUnit(v, nd, unit) {
+    if (v == null || isNaN(v)) return "—";
+    if (unit && unit.charAt(0) === "$") return (v < 0 ? "−" : "") + "$" + num(Math.abs(v), nd) + unit.slice(1);
+    return num(v, nd) + (unit || "");
+  }
   function cls(v, goodUp) { if (v == null || Math.abs(v) < 1e-9 || goodUp == null) return "mb-fl"; return (v > 0) === goodUp ? "mb-up" : "mb-dn"; }
   function arrow(v) { return v == null || Math.abs(v) < 1e-9 ? "■" : v > 0 ? "▲" : "▼"; }
   function heat(v, scale) {
@@ -48,7 +53,7 @@
     var pre = suf.charAt(0) === "$" ? "$" : "", post = pre ? suf.slice(1) : suf;
     return '<div class="mb-d-tile ' + border + '">' + (isNew(spec[0]) ? '<span class="mb-d-new">NEW</span>' : "") +
       '<div class="mb-d-tl">' + esc(spec[1] || s.label) + "</div>" +
-      '<div class="mb-d-tv">' + pre + num(v, nd) + post + "</div>" +
+      '<div class="mb-d-tv">' + (pre ? withUnit(v, nd, suf) : num(v, nd) + post) + "</div>" +
       '<div class="mb-d-tc ' + c + '">' + arrow(ch) + " " + sgn(ch, nd) + post + ' <span class="mb-fl" style="font-weight:500">vs prior</span></div>' +
       '<div class="mb-d-tp">' + esc(s.period) + "</div></div>";
   }
@@ -106,7 +111,7 @@
                   pointRadius: 0, pointHoverRadius: 0, isRef: true, order: 3 });
     });
     var unit = def.unit || "", nd = def.nd == null ? 1 : def.nd;
-    var fmtV = function (v) { var pre = unit.charAt(0) === "$" ? "$" : ""; return pre + num(v, nd) + (pre ? unit.slice(1) : unit); };
+    var fmtV = function (v) { return withUnit(v, nd, unit); };
     CHARTS[id] = new Chart(el, {
       data: { labels: labels, datasets: sets },
       options: {
@@ -257,8 +262,8 @@
     if (meta.demo) h += '<div class="mb-d-demo">⚠ SAMPLE DATA — layout preview only. Numbers are synthetic until the data pipeline is connected (see README). Do not publish this state.</div>';
     if (newRel.length) h += '<div class="mb-d-newbar"><b>New data:</b> ' + newRel.map(function (r) { return esc(r.name) + " " + esc(r.period) + " " + num(r.last, 1) + esc(r.unit); }).join(" · ") + "</div>";
     h += '<div class="mb-d-tv-wrap" data-tv="tape" style="height:46px;border-radius:0;border-left:0;border-right:0"></div>';
-    var nav = [["summary", "Strategist view"], ["releases", "Data releases"], ["inflation", "Inflation"], ["labour", "Labour"], ["growth", "Growth"], ["rates", "Fed & rates"],
-      ["liquidity", "Liquidity"], ["credit", "Credit"], ["equities", "Equities & sectors"], ["breadth", "Breadth"], ["positioning", "Positioning"], ["halal", "Halal ETFs"], ["canada", "Canada"], ["method", "Method"]];
+    var nav = [["summary", "Strategist view"], ["releases", "Data releases"], ["inflation", "Inflation"], ["labour", "Labour"], ["growth", "Growth"], ["rates", "Fed & rates"], ["fed", "Fed watch"],
+      ["liquidity", "Liquidity"], ["fiscal", "Fiscal & trade"], ["credit", "Credit"], ["equities", "Equities & sectors"], ["breadth", "Breadth"], ["positioning", "Positioning"], ["halal", "Halal ETFs"], ["canada", "Canada"], ["method", "Method"]];
     h += '<nav class="mb-d-nav">' + nav.map(function (n) { return '<a href="#mbs-' + n[0] + '">' + n[1] + "</a>"; }).join("") + "</nav>";
     h += '<div class="mb-d-body">';
     h += '<div class="mb-d-range"><span>Chart range</span>' + [1, 3, 5, 10].map(function (y) { return '<button type="button" data-range="' + y + '" class="' + (y === RANGE ? "on" : "") + '">' + y + "Y</button>"; }).join("") + "</div>";
@@ -287,7 +292,7 @@
     // ---- releases
     var rel = (D.releases || []).map(function (r) {
       return "<tr><td class=\"l\"><span class=\"nm\">" + esc(r.name) + "</span>" + (r.is_new ? '<span class="mb-d-new">NEW</span>' : "") + '<br><span class="tk">' + esc(r.cat) + "</span></td><td>" + esc(r.period) +
-        "</td><td><b>" + num(r.last, r.nd) + esc(r.unit) + "</b></td><td>" + num(r.prev, r.nd) + esc(r.unit) + '</td><td class="mb-' + (r.tone === "pos" ? "up" : r.tone === "neg" ? "dn" : "fl") + '">' + sgn(r.chg, r.nd === 0 ? 0 : Math.max(r.nd, 2)) + esc(r.unit === "%" ? "pp" : r.unit) +
+        "</td><td><b>" + withUnit(r.last, r.nd, r.unit) + "</b></td><td>" + withUnit(r.prev, r.nd, r.unit) + (r.prev_label === "yr ago" ? ' <span class="tk">yr ago</span>' : "") + '</td><td class="mb-' + (r.tone === "pos" ? "up" : r.tone === "neg" ? "dn" : "fl") + '">' + sgn(r.chg, r.nd === 0 ? 0 : Math.max(r.nd, 2)) + esc(r.unit === "%" ? "pp" : r.unit.replace("$", "")) +
         "</td><td>" + spark(r.spark, 84, 24, C.s1) + '</td><td><span class="mb-pill ' + (r.tone === "pos" ? "mb-pill-y" : r.tone === "neg" ? "mb-pill-n" : "mb-pill-b") + '">' + esc(r.signal) + "</span></td></tr>";
     }).join("");
     h += sec("releases", "Data releases", "Latest print for every market-moving release. NEW flags data that landed in the past 72 hours; signal colour shows the read-through for equities (green = supportive).",
@@ -346,6 +351,37 @@
       chartCard({ title: "Real policy rate", cap: "Effective fed funds minus core PCE inflation, % — above ~1% is restrictive", unit: "%", nd: 2, series: [{ k: "real_policy", label: "Real fed funds" }], ref: [{ y: 1, label: "≈neutral" }] }) +
       "</div>");
 
+
+    // ---- Fed watch
+    var F = D.fed;
+    if (F) {
+      var tonePill = function (t) {
+        var c = /hawk/i.test(t) ? "mb-pill-n" : /dov/i.test(t) ? "mb-pill-y" : t === "Balanced" ? "mb-pill-b" : "mb-pill-a";
+        return '<span class="mb-pill ' + c + '">' + esc(t) + "</span>";
+      };
+      var ft = function (lab, v, sub, tone) { return '<div class="mb-d-tile ' + tone + '"><div class="mb-d-tl">' + lab + '</div><div class="mb-d-tv">' + v + '</div><div class="mb-d-tp">' + sub + "</div></div>"; };
+      var chair = (F.speeches || []).filter(function (x) { return x.role === "Chair" && x.score != null; })[0];
+      var toneCls = function (v) { return v == null ? "fl" : v > 0.12 ? "dn" : v < -0.12 ? "up" : "fl"; };
+      var phr = function (arr) { return (arr || []).map(function (p) { return esc(p[0]) + (p[1] > 1 ? " ×" + p[1] : ""); }).join(", "); };
+      var rows = (F.speeches || []).map(function (x) {
+        var who = x.bank === "Board" ? x.role : x.bank + " Fed";
+        return '<tr><td>' + esc(x.date.slice(5)) + '</td><td class="l"><span class="nm">' + esc(x.speaker) + '</span><br><span class="tk">' + esc(who) + (x.voter ? " · voter" : "") + "</span></td>" +
+          '<td class="l" style="min-width:220px"><a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + "</a></td><td>" + tonePill(x.tone) + "</td><td>" + (x.score == null ? "—" : sgn(x.score, 2)) +
+          '</td><td class="l" style="font-size:11.5px;color:#5b6788;min-width:220px">' + (x.hawk_top && x.hawk_top.length ? "<b style=\"color:#b5180e\">H:</b> " + phr(x.hawk_top) : "") +
+          (x.dove_top && x.dove_top.length ? (x.hawk_top && x.hawk_top.length ? "<br>" : "") + "<b style=\"color:#0e7a46\">D:</b> " + phr(x.dove_top) : "") + "</td></tr>";
+      }).join("");
+      h += sec("fed", "Fed watch — speeches & tone", "Every recent speech by the Chair, Governors and Reserve Bank presidents, scored hawkish or dovish from its text. Upcoming Fed speakers appear in the live calendar above.",
+        '<div class="mb-d-tiles">' + ft("Fed tone index (30d)", sgn(F.index, 2), esc(F.label) + " · −1 dovish … +1 hawkish", toneCls(F.index)) +
+        ft("Change vs 2 weeks ago", sgn(F.change_2w, 2), F.change_2w == null ? "—" : F.change_2w > 0 ? "more hawkish" : F.change_2w < 0 ? "more dovish" : "unchanged", toneCls(F.change_2w)) +
+        ft("Speeches scored", (F.n_scored || 0) + " / " + (F.n_speeches || 0), "last " + F.window_days + " days", "fl") +
+        (chair ? ft("Chair " + esc(chair.speaker), esc(chair.tone), esc(chair.date), toneCls(chair.score)) : "") +
+        (F.fomc ? ft("Latest FOMC statement", esc(F.fomc.tone), esc(F.fomc.date), toneCls(F.fomc.score)) : "") +
+        ft("FOMC voting presidents (this year)", (F.voters || []).length, esc((F.voters || []).join(", ")), "fl") + "</div>" +
+        read("Strategist read — Fed communication", A.sections.fed) +
+        (rows ? '<div class="mb-d-tw"><table class="mb-d-tbl"><thead><tr><th>Date</th><th style="text-align:left">Speaker</th><th style="text-align:left">Speech</th><th>Tone</th><th>Score</th><th style="text-align:left">Key phrases</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : "") +
+        '<p class="mb-d-cap" style="margin-top:8px">Tone is scored automatically from hawkish and dovish phrases in each speech (e.g. “inflation remains elevated” vs “downside risks to employment”), with negations ignored. Chair and Vice Chair speeches carry more weight, recent speeches more than older ones. It is a guide, not a reading of intent — follow the links for the full text.</p>');
+    }
+
     // ---- liquidity
     var spxData = (M.spx_hist || []);
     h += sec("liquidity", "Liquidity", "Fed balance sheet, Treasury cash, reverse repo, reserves and financial conditions — the plumbing behind asset prices.",
@@ -359,6 +395,33 @@
       chartCard({ title: "Bank reserves", cap: "Reserve balances at the Fed, $tn", unit: "$tn", nd: 2, series: [{ k: "reserves", label: "Reserves", scale: 0.000001 }] }) +
       chartCard({ title: "Financial conditions", cap: "Chicago Fed NFCI — below zero = looser than average", unit: "", nd: 2, series: [{ k: "nfci", label: "NFCI" }], ref: [{ y: 0, label: "Average" }] }) +
       "</div>");
+
+
+    // ---- fiscal & trade
+    if (S("budget") || S("trade_bal")) {
+      var fy = S("budget_fytd"), bm = S("budget");
+      var mt = function (lab, v, sub, tone) { return '<div class="mb-d-tile ' + tone + '"><div class="mb-d-tl">' + lab + '</div><div class="mb-d-tv">' + v + '</div><div class="mb-d-tp">' + sub + "</div></div>"; };
+      var bn = function (v, nd) { return withUnit(v, nd == null ? 0 : nd, "$bn"); };
+      h += sec("fiscal", "Fiscal & trade", "The federal budget (Monthly Treasury Statement) and the US trade balance (Census/BEA), in dollars and as a share of GDP.",
+        '<div class="mb-d-tiles">' +
+        (S("budget_12m") ? mt("Budget balance, last 12m", bn(S("budget_12m").last), esc(S("budget_12m").period), S("budget_12m").last < 0 ? "dn" : "up") : "") +
+        (S("budget_gdp") ? mt("Deficit / surplus, % GDP", sgn(S("budget_gdp").last, 1) + "%", "rolling 12 months", S("budget_gdp").last < -5 ? "dn" : "fl") : "") +
+        (fy ? mt("Fiscal year " + fy.fy + " to date", bn(fy.last), fy.months + " months · same point last FY " + bn(fy.yr_ago), fy.last < (fy.yr_ago || 0) ? "dn" : "up") : "") +
+        (bm ? mt("Budget balance — " + esc(bm.period), bn(bm.last / 1000), "same month last year " + bn(bm.yr_ago / 1000), "fl") + "" : "") +
+        tile(["interest_gdp", "Interest outlays, % GDP", 1, 1, "%", false]) + tile(["debt_gdp", "Federal debt, % GDP", 0, 1, "%", false]) +
+        tile(["trade_bal", "Trade balance (month)", 1, 0.001, "$bn", true]) +
+        (S("trade_12m") ? mt("Trade balance, last 12m", bn(S("trade_12m").last), sgn(S("trade_gdp") ? S("trade_gdp").last : null, 1) + "% of GDP", "fl") : "") +
+        tile(["exports_yoy", "Exports y/y", 1, 1, "%", true]) + tile(["imports_yoy", "Imports y/y", 1, 1, "%", null]) + "</div>" +
+        read("Strategist read — fiscal & trade", A.sections.fiscal) +
+        '<div class="mb-d-grid mb-d-g2">' +
+        chartCard({ title: "Federal budget balance, % of GDP", cap: "Rolling 12-month surplus (+) or deficit (−) as a share of nominal GDP", unit: "%", nd: 1, series: [{ k: "budget_gdp", label: "Budget balance % GDP" }], ref: [{ y: 0, label: "Balanced" }] }) +
+        chartCard({ title: "Monthly budget balance", cap: "$bn, not seasonally adjusted — April and some quarter-end months show tax-receipt surpluses", unit: "$bn", nd: 0, zero: true, series: [{ k: "budget", label: "Monthly balance", type: "bar", scale: 0.001, color: C.s1, signColor: true }] }) +
+        chartCard({ title: "Trade balance", cap: "Goods & services, monthly, $bn", unit: "$bn", nd: 1, zero: true, series: [{ k: "trade_bal", label: "Trade balance", type: "bar", scale: 0.001, color: C.s1, signColor: true }] }) +
+        chartCard({ title: "Exports vs imports", cap: "Year-over-year % change", unit: "%", series: [{ k: "exports_yoy", label: "Exports" }, { k: "imports_yoy", label: "Imports" }], ref: [{ y: 0, label: "0" }] }) +
+        chartCard({ title: "Cost of the debt", cap: "Federal interest payments as a % of GDP", unit: "%", nd: 1, series: [{ k: "interest_gdp", label: "Interest % GDP" }] }) +
+        chartCard({ title: "Federal debt", cap: "Total public debt as a % of GDP", unit: "%", nd: 0, series: [{ k: "debt_gdp", label: "Debt % GDP" }] }) +
+        "</div>");
+    }
 
     // ---- credit
     h += sec("credit", "Credit & stress", "Credit spreads usually lead equities at turning points; stress indices capture funding and volatility strain.",
@@ -455,6 +518,7 @@
       "<li>Each pillar averages several indicators, each mapped to −2…+2 against fixed thresholds (e.g. core PCE 2.0% = −1, 3.0% = +1). Inflation is scored as pressure, so a higher reading counts against equities.</li>" +
       "<li>Composite weights: growth 25%, liquidity 20%, inflation 15%, credit 15%, breadth 15%, sentiment 10%; rescaled to 0–100. 65+ constructive, 45–55 neutral, below 35 defensive.</li>" +
       "<li>Regime = sign of the growth and inflation pillars (Goldilocks, Reflation, Stagflation, Slowdown). Each regime carries historically favoured sectors used in the sector scorecard.</li>" +
+      "<li>Fed tone: each speech is scanned for hawkish and dovish phrases; tone = (hawkish − dovish) ÷ (hawkish + dovish + 2). The 30-day index weights the Chair ×3, Vice Chair ×2, Governors and the New York Fed ×1.5, voting presidents ×1.25, non-voters ×0.75, with a 14-day half-life. It feeds the liquidity pillar (dovish = supportive).</li>" +
       "<li>Sector scorecard: 35% 3-month relative strength, 20% 1-month relative strength, 15% trend, 15% internal breadth, 15% regime fit.</li></ul>" +
       "<h4>Update schedule</h4><ul><li>Data refresh runs automatically each weekday at 8:45 AM, 10:15 AM and 4:30 PM ET (plus Friday evening for CFTC positioning), so CPI, jobs, PCE, GDP, claims and JOLTS appear within about 15–30 minutes of release. The page itself re-checks for new data every " + REFRESH_MIN + " minutes.</li></ul>" +
       "<h4>Data</h4><ul><li>" + meta.sources.map(esc).join("</li><li>") + "</li><li>Live calendar, ticker tape and heatmap by TradingView.</li></ul>" +
