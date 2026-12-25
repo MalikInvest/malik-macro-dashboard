@@ -94,6 +94,12 @@ def demo_inputs(seed=7):
         "sloos": walk(pd.date_range("2015-01-01", end, freq="QS"), 5, 0, 5, -10, 30),
         "sp500_fred": grow(d_idx, 5800, 0.0005, 0.009), "vix_fred": walk(d_idx, 16, 0, 0.8, 11, 30),
         "wti": walk(d_idx, 65, 0, 1, 55, 80),
+        "trade_bal": walk(m_idx, -60000, -150, 6000, -140000, -40000), "exports": grow(m_idx, 190000, 0.002, 0.01),
+        "imports": grow(m_idx, 250000, 0.0025, 0.012),
+        "budget": pd.Series(np.where(m_idx.month == 4, 200000, -160000) + rng.normal(0, 40000, len(m_idx)), index=m_idx),
+        "gdp_nom": grow(pd.date_range("2015-01-01", end, freq="QS"), 18000, 0.012, 0.004),
+        "interest_out": grow(pd.date_range("2015-01-01", end, freq="QS"), 450, 0.02, 0.01),
+        "debt_gdp": walk(pd.date_range("2015-01-01", end, freq="QS"), 100, 0.5, 0.8, 95, 125),
     }
     # derived regime: make the demo deterministic-looking around current conditions
     fred["c2s10s"] = (fred["t10"] - fred["t2"]).rename("T10Y2Y")
@@ -143,6 +149,23 @@ def demo_inputs(seed=7):
     return fred, px, breadth, smap, cot, fng, boc, statcan, {"forward_pe": 22.0, "trailing_pe": 27.5}
 
 
+def demo_fed():
+    from datetime import timedelta
+    import fedwatch as FW
+    now = datetime.now(timezone.utc)
+    rows = [("Warsh", "Chair", "Board", "Economic outlook", 0.31), ("Jefferson", "Vice Chair", "Board", "Monetary policy and the labor market", -0.05),
+            ("Williams", "President", "New York", "The path of policy", 0.18), ("Waller", "Governor", "Board", "Rate path", -0.42),
+            ("Kashkari", "President", "Minneapolis", "Fireside chat", 0.4), ("Logan", "President", "Dallas", "Balance sheet", 0.22),
+            ("Cook", "Governor", "Board", "Financial stability", -0.2)]
+    sp = [{"speaker": a, "role": b, "bank": c, "voter": True, "title": t, "url": "https://www.federalreserve.gov/", "kind": "Speech",
+           "dt": now - timedelta(days=3 * i + 1), "score": sc, "hawk": 6, "dove": 4, "tone": FW.tone_label(sc),
+           "hawk_top": [("inflation remains elevated", 3)], "dove_top": [("downside risks", 2)], "scored": True}
+          for i, (a, b, c, t, sc) in enumerate(rows)]
+    fomc = {"date": (now - timedelta(days=12)).strftime("%Y-%m-%d"), "title": "Federal Reserve issues FOMC statement", "url": "https://www.federalreserve.gov/",
+            "score": 0.2, "tone": "Leans hawkish", "hawk_top": [("inflation remains elevated", 2)], "dove_top": [], "decision": "decided to maintain the target range for the federal funds rate at 4 to 4-1/4 percent"}
+    return sp, fomc, sorted(FW.voters(now.year))
+
+
 # ----------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -154,6 +177,7 @@ def main():
 
     if args.demo:
         fred, px, bclose, smap, cot, fng, boc, statcan, val = demo_inputs()
+        fedraw = demo_fed()
     else:
         import fetch as F
 
@@ -175,12 +199,16 @@ def main():
         boc = safe("Bank of Canada", lambda: F.fetch_boc(errors), {})
         statcan = safe("StatCan", lambda: F.fetch_statcan(errors), {})
         val = safe("Valuation", lambda: F.fetch_valuation(errors), {})
+        import fedwatch as FW
+        fedraw = safe("Fed speeches", lambda: FW.collect(F._get, errors), None)
 
     blocks, D = build_macro(fred, boc, statcan)
     markets = build_markets(px)
     breadth = build_breadth(bclose, smap) if bclose is not None else None
     positioning = build_positioning(px, cot, fng)
-    analysis = build_analysis(D, markets, breadth, positioning, val)
+    import fedwatch as FW
+    fed = FW.build(*fedraw) if fedraw else None
+    analysis = build_analysis(D, markets, breadth, positioning, val, fed)
     analysis["sections"]["canada"] = canada_read(D, markets)
 
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -196,11 +224,12 @@ def main():
         "meta": {
             "generated_utc": now_iso, "generated_et": et.strftime("%a %b %d, %Y %I:%M %p ET"),
             "demo": bool(args.demo), "errors": errors, "version": 1,
-            "sources": ["FRED (St. Louis Fed) — BLS, BEA, Federal Reserve, US Treasury, ICE BofA, Atlanta & Chicago Fed",
+            "sources": ["FRED (St. Louis Fed) — BLS, BEA, Census, Federal Reserve, US Treasury, ICE BofA, Atlanta & Chicago Fed",
+                        "Federal Reserve Board speech & FOMC feeds, BIS central bankers' speeches, Reserve Bank speech feeds",
                         "Yahoo Finance (prices)", "CFTC Traders in Financial Futures", "CNN Fear & Greed",
                         "Bank of Canada Valet", "Statistics Canada"],
         },
-        "series": blocks, "markets": markets, "breadth": breadth, "positioning": positioning,
+        "series": blocks, "fed": fed, "markets": markets, "breadth": breadth, "positioning": positioning,
         "valuation": {k: r(v) for k, v in (val or {}).items()}, "releases": releases, "analysis": analysis,
     }
     fname = "dashboard.demo.json" if args.demo else "dashboard.json"
