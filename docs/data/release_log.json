@@ -13,5 +13,105 @@
   "last_date": "2026-12-23",
   "seen_at": "2026-12-24T19:15:46+00:00",
   "first_run": false
+ },
+ "cpi_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "core_cpi_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "core_cpi_mom": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "core_cpi_3m": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "pce_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "core_pce_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "ppi_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "mich_infl": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "nfp_chg": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "unrate": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "ahe_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "claims": {
+  "last_date": "2026-12-19",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "jolts": {
+  "last_date": "2026-10-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "gdp": {
+  "last_date": "2026-07-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "gdpnow": {
+  "last_date": "2026-10-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "retail_mom": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "indpro_yoy": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "umcsent": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "houst": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
+ },
+ "core_capex_mom": {
+  "last_date": "2026-11-01",
+  "seen_at": "2026-12-25T20:16:43+00:00",
+  "first_run": false
  }
 }
