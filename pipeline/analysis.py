@@ -396,7 +396,7 @@ def fed_read(c):
     b.append(f"Fed communication over the last 30 days reads {ph(f['label'])} (tone index {fmt(f['index'], 2, '', True)} on a −1 dovish … +1 hawkish scale, "
              f"{f['n_scored']} speeches scored){drift}.")
     sp = [s for s in f.get("speeches", []) if s.get("score") is not None]
-    chair = next((s for s in sp if s["role"] == "Chair"), None)
+    chair = next((s for s in sp if s["role"] == "Chair" and s.get("tone") not in ("No policy signal", "Not scored")), None)
     if chair:
         b.append(f"Chair {chair['speaker']} ({chair['date']}): {chair['tone'].lower()} — “{chair['title'][:80]}”.")
     if f.get("most_hawkish"):
