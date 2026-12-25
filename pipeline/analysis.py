@@ -24,8 +24,9 @@ def interp(x, pts):
 
 
 class Ctx:
-    def __init__(self, D, markets, breadth, positioning, valuation):
+    def __init__(self, D, markets, breadth, positioning, valuation, fed=None):
         self.D, self.m, self.b, self.p, self.v = D, markets, breadth or {}, positioning or {}, valuation or {}
+        self.fed = fed or {}
         self.sec = {s["ticker"]: s for s in markets.get("sectors", [])}
         self.idx = {s["ticker"]: s for s in markets.get("indices", [])}
         self.fac = {s["ticker"]: s for s in markets.get("factors", [])}
@@ -121,6 +122,8 @@ def score_all(c: Ctx):
         ("Broad USD 3m", usd3, interp(usd3, [(-5, 2), (-2, 1), (0, 0), (2, -1), (5, -2)]), fmt(usd3, 1, "%", True)),
         ("10y real yield 3m Δ", real3, interp(real3, [(-50, 1.5), (0, 0), (50, -1.5)]), fmt(real3, 0, "bp", True)),
         ("Real fed funds", c.last("real_policy"), interp(c.last("real_policy"), [(0, 1.5), (1, 0.5), (2, -0.5), (3, -1.5)]), fmt(c.last("real_policy"), 2, "%")),
+        ("Fed speakers' tone (30d)", c.fed.get("index"), interp(c.fed.get("index"), [(-0.6, 1.5), (0, 0), (0.6, -1.5)]),
+         f"{fmt(c.fed.get('index'), 2, '', True)} ({c.fed.get('label', 'n/a')})"),
     ])
     # ------------------------------------------------------- Credit (+ = healthier)
     hy3 = c.days_chg("hy_oas", 91)
@@ -372,6 +375,80 @@ def positioning_read(c):
     return b
 
 
+def money(x, nd=0):
+    if x is None:
+        return "n/a"
+    return ("−" if x < 0 else "") + "$" + f"{abs(x):,.{nd}f}" + "bn"
+
+
+def ph(tone):
+    return {"Leans hawkish": "as leaning hawkish", "Leans dovish": "as leaning dovish"}.get(tone, (tone or "").lower())
+
+
+def fed_read(c):
+    f, b = c.fed, []
+    if not f or f.get("index") is None:
+        if f and f.get("n_speeches"):
+            b.append(f"{f['n_speeches']} Fed speeches found in the last {f.get('window_days', 30)} days, but not enough text could be scored.")
+        return b
+    ch = f.get("change_2w")
+    drift = "" if ch is None or abs(ch) < 0.08 else (f" — {'more hawkish' if ch > 0 else 'more dovish'} than two weeks ago ({fmt(ch, 2, '', True)})")
+    b.append(f"Fed communication over the last 30 days reads {ph(f['label'])} (tone index {fmt(f['index'], 2, '', True)} on a −1 dovish … +1 hawkish scale, "
+             f"{f['n_scored']} speeches scored){drift}.")
+    sp = [s for s in f.get("speeches", []) if s.get("score") is not None]
+    chair = next((s for s in sp if s["role"] == "Chair"), None)
+    if chair:
+        b.append(f"Chair {chair['speaker']} ({chair['date']}): {chair['tone'].lower()} — “{chair['title'][:80]}”.")
+    if f.get("most_hawkish"):
+        b.append("Most hawkish voices: " + ", ".join(f"{x['speaker']} ({x['bank'] if x['bank'] != 'Board' else x['role']})" for x in f["most_hawkish"]) + ".")
+    if f.get("most_dovish"):
+        b.append("Most dovish voices: " + ", ".join(f"{x['speaker']} ({x['bank'] if x['bank'] != 'Board' else x['role']})" for x in f["most_dovish"]) + ".")
+    fo = f.get("fomc")
+    if fo:
+        dec = f" The Committee {fo['decision']}." if fo.get("decision") else ""
+        b.append(f"Latest FOMC statement ({fo['date']}) reads {ph(fo['tone'])}.{dec}")
+    t2 = c.last("t2")
+    ff = c.last("ff_upper")
+    if t2 is not None and ff is not None:
+        mkt = "hikes" if t2 > ff else "cuts"
+        if abs(f["index"]) < 0.12:
+            stance_txt = "is balanced, so it neither confirms nor fights that pricing"
+        else:
+            agree = (mkt == "hikes") == (f["index"] > 0)
+            stance_txt = "is consistent with that pricing" if agree else "pushes against that pricing"
+        b.append(f"Markets (2y at {fmt(t2, 2, '%')}) lean towards {mkt}; Fed rhetoric {stance_txt}.")
+    b.append("Equity read: " + ("hawkish Fed talk raises the discount rate on long-duration growth — the core of halal portfolios." if f["index"] > 0.12 else
+                                "a dovish Fed lowers the bar for multiple expansion, especially for long-duration growth." if f["index"] < -0.12 else
+                                "the Fed is not leaning hard either way; data releases will drive rate expectations."))
+    return b
+
+
+def fiscal_read(c):
+    b = []
+    b12, bg = c.last("budget_12m"), c.last("budget_gdp")
+    if b12 is not None:
+        word = "deficit" if b12 < 0 else "surplus"
+        b.append(f"The federal government ran a {money(abs(b12))} {word} over the last 12 months"
+                 + (f" ({fmt(abs(bg), 1, '%')} of GDP)." if bg is not None else "."))
+    fy = c.last("budget_fytd")
+    s = c.D.get("budget_fytd")
+    if fy is not None and s is not None and len(s) > 13:
+        ya = float(s.iloc[-13])
+        b.append(f"Fiscal year-to-date: {money(abs(fy))} {'deficit' if fy < 0 else 'surplus'} vs {money(abs(ya))} at the same point last year "
+                 f"({'wider' if fy < ya else 'narrower'} by {money(abs(fy - ya))}).")
+    ig, dg = c.last("interest_gdp"), c.last("debt_gdp")
+    if ig is not None:
+        b.append(f"Interest outlays run at {fmt(ig, 1, '%')} of GDP; federal debt is {fmt(dg, 0, '%')} of GDP.")
+    tb, tg = c.last("trade_bal"), c.last("trade_gdp")
+    if tb is not None:
+        b.append(f"Latest monthly trade balance {money(tb / 1000, 1)} (12-month total {money(c.last('trade_12m'))}, "
+                 f"{fmt(tg, 1, '%')} of GDP); exports {fmt(c.last('exports_yoy'), 1, '%', True)} y/y, imports {fmt(c.last('imports_yoy'), 1, '%', True)} y/y.")
+    if bg is not None:
+        b.append("Equity read: " + ("deficits near or above 6% of GDP outside a recession mean heavy Treasury issuance — a structural source of term premium and higher long yields."
+                                    if bg < -5.5 else "the deficit is not an acute pressure point for long yields right now."))
+    return b
+
+
 def sector_ranking(c, quad_key):
     q = QUADRANTS[quad_key]
     secs = c.m.get("sectors", [])
@@ -423,6 +500,11 @@ def risks(c, P):
         out.append(("med", f"Dollar up {fmt(usd3, 1, '%')} in 3 months — tightens global liquidity and hits multinational earnings."))
     if (c.last("sofr_iorb") or 0) > 3:
         out.append(("med", "SOFR trading above IORB — reserve scarcity / funding pressure building."))
+    f = c.fed
+    if f.get("change_2w") is not None and f["change_2w"] > 0.2 and (f.get("index") or 0) > 0.12:
+        out.append(("med", f"Fed rhetoric has turned more hawkish over two weeks (tone {fmt(f['index'], 2, '', True)})."))
+    if (c.last("budget_gdp") or 0) < -6.5:
+        out.append(("med", f"Federal deficit at {fmt(abs(c.last('budget_gdp')), 1, '%')} of GDP — supply pressure on long Treasuries."))
     erp = equity_risk_premium(c)
     if erp is not None and erp < 1.5:
         out.append(("med", f"Thin equity risk premium ({fmt(erp, 2, '%')}) — little valuation cushion if earnings disappoint."))
@@ -461,8 +543,8 @@ def halal_read(c):
     return b
 
 
-def build_analysis(D, markets, breadth, positioning, valuation):
-    c = Ctx(D, markets, breadth, positioning, valuation)
+def build_analysis(D, markets, breadth, positioning, valuation, fed=None):
+    c = Ctx(D, markets, breadth, positioning, valuation, fed)
     P = score_all(c)
     comp = 0.0
     wsum = 0.0
@@ -499,7 +581,8 @@ def build_analysis(D, markets, breadth, positioning, valuation):
         "sector_ranking": ranking, "risks": risks(c, P),
         "sections": {
             "inflation": inflation_read(c), "labour": labour_read(c), "growth": growth_read(c),
-            "rates": rates_read(c), "liquidity": liquidity_read(c), "credit": credit_read(c),
+            "rates": rates_read(c), "fed": fed_read(c), "fiscal": fiscal_read(c),
+            "liquidity": liquidity_read(c), "credit": credit_read(c),
             "breadth": breadth_read(c), "positioning": positioning_read(c), "halal": halal_read(c) + [q["halal"]],
         },
     }
